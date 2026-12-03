@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package intask.v1;
+
+option csharp_namespace = "InTask.Host.Grpc.Tasks.Contracts";
+
+import "google/protobuf/empty.proto";
+
+service TaskService {
+  rpc CreateTask (CreateTaskRequest) returns (google.protobuf.Empty);
+}
+
+message CreateTaskRequest {
+  string title = 1;
+  string description = 2;
+  optional string request_id = 3;
+}

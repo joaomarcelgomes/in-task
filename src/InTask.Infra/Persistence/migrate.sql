@@ -1,0 +1,20 @@
+\set ON_ERROR_STOP on
+BEGIN;
+SELECT pg_advisory_xact_lock(190413, 1);
+CREATE TABLE IF NOT EXISTS "InTaskMigrations" ("Version" integer PRIMARY KEY, "AppliedAt" timestamptz NOT NULL DEFAULT now());
+SELECT NOT EXISTS (SELECT FROM "InTaskMigrations" WHERE "Version" = 1) AS apply_first \gset
+\if :apply_first
+\ir Migrations/001_task_outbox.sql
+INSERT INTO "InTaskMigrations" ("Version") VALUES (1);
+\endif
+SELECT NOT EXISTS (SELECT FROM "InTaskMigrations" WHERE "Version" = 2) AS apply_second \gset
+\if :apply_second
+\ir Migrations/002_delivery_and_requests.sql
+INSERT INTO "InTaskMigrations" ("Version") VALUES (2);
+\endif
+SELECT NOT EXISTS (SELECT FROM "InTaskMigrations" WHERE "Version" = 3) AS apply_third \gset
+\if :apply_third
+\ir Migrations/003_outbox_nack_count.sql
+INSERT INTO "InTaskMigrations" ("Version") VALUES (3);
+\endif
+COMMIT;
