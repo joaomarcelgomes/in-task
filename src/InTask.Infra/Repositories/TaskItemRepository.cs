@@ -1,0 +1,74 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Dapper;
+using InTask.Domain.Entities;
+using InTask.Domain.Exceptions;
+using InTask.Domain.Repositories;
+using InTask.Infra.Contracts.Events;
+using InTask.Infra.Messaging;
+using Npgsql;
+
+namespace InTask.Infra.Repositories;
+
+public sealed class TaskItemRepository(NpgsqlDataSource dataSource) : ITaskItemRepository
+{
+    public async Task<Guid> AddAsync(TaskItem taskItem, CancellationToken cancellationToken = default, Guid? requestId = null)
+    {
+        const string insertTask = """
+            INSERT INTO "TaskItems" ("Id", "Title", "Description", "IsCompleted", "CompletedAt", "UpdatedAt")
+            VALUES (@Id, @Title, @Description, @IsCompleted, @CompletedAt, @UpdatedAt)
+            """;
+
+        const string insertEvent = """
+            INSERT INTO "OutboxMessages" ("Id", "TaskId", "EventType", "Payload", "OccurredAt", "NextAttemptAt")
+            VALUES (@EventId, @Id, @EventType, CAST(@Payload AS jsonb), @OccurredAt, @OccurredAt)
+            """;
+
+        var created = new TaskCreatedV1(taskItem.Id, taskItem.Title, taskItem.Description, taskItem.UpdatedAt);
+        var message = new
+        {
+            EventId = Guid.CreateVersion7(),
+            taskItem.Id,
+            TaskCreatedV1.EventType,
+            Payload = JsonSerializer.Serialize(created, JsonSerializerOptions.Web),
+            OccurredAt = created.CreatedAt
+        };
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (requestId.HasValue)
+        {
+            var existingId = await ReserveRequestAsync(connection, transaction, requestId.Value, taskItem, cancellationToken);
+            if (existingId.HasValue)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return existingId.Value;
+            }
+        }
+        await connection.ExecuteAsync(new CommandDefinition(insertTask, taskItem, transaction, cancellationToken: cancellationToken));
+        await connection.ExecuteAsync(new CommandDefinition(insertEvent, message, transaction, cancellationToken: cancellationToken));
+        await transaction.CommitAsync(cancellationToken);
+        OutboxMetrics.Created.Add(1);
+        return taskItem.Id;
+    }
+
+    private static async Task<Guid?> ReserveRequestAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid requestId, TaskItem task, CancellationToken token)
+    {
+        const string reserve = """
+            INSERT INTO "CreateTaskRequests" ("RequestId", "Fingerprint", "TaskId")
+            VALUES (@RequestId, @Fingerprint, @TaskId) ON CONFLICT ("RequestId") DO NOTHING
+            """;
+        var fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { task.Title, task.Description }));
+        var parameters = new { RequestId = requestId, Fingerprint = fingerprint, TaskId = task.Id };
+        if (await connection.ExecuteAsync(new CommandDefinition(reserve, parameters, transaction, cancellationToken: token)) == 1)
+        {
+            return null;
+        }
+
+        const string lookup = """
+            SELECT "TaskId" FROM "CreateTaskRequests" WHERE "RequestId" = @RequestId AND "Fingerprint" = @Fingerprint
+            """;
+        return await connection.QuerySingleOrDefaultAsync<Guid?>(new CommandDefinition(lookup, parameters, transaction, cancellationToken: token))
+            ?? throw new IdempotencyConflictException();
+    }
+}
