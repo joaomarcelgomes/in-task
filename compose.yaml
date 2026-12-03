@@ -1,0 +1,68 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: intask
+      POSTGRES_USER: intask
+      POSTGRES_PASSWORD: intask-local
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "intask", "-d", "intask"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: postgres:18-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: intask-local
+    volumes:
+      - ./src/InTask.Infra/Persistence:/schema:ro
+    command: ["psql", "-h", "postgres", "-U", "intask", "-d", "intask", "-f", "/schema/migrate.sql"]
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: intask
+      RABBITMQ_DEFAULT_PASS: intask-local
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  grpc-tasks:
+    build:
+      context: .
+      dockerfile: src/Hosts/InTask.Host.Grpc.Tasks/Dockerfile
+    environment:
+      ConnectionStrings__InTask: &database "Host=postgres;Database=intask;Username=intask;Password=intask-local"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${GRPC_TASKS_PORT:-8080}:8080"
+
+  worker:
+    build:
+      context: .
+      dockerfile: src/Hosts/InTask.Host.Worker/Dockerfile
+    environment:
+      ConnectionStrings__InTask: *database
+      ConnectionStrings__RabbitMQ: amqp://intask:intask-local@rabbitmq:5672/
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
