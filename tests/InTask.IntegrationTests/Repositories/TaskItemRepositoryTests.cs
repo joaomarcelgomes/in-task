@@ -1,0 +1,127 @@
+using System.Text.Json;
+using Dapper;
+using InTask.Domain.Entities;
+using InTask.Domain.Exceptions;
+using InTask.Domain.Factories;
+using InTask.Infra.Repositories;
+using Npgsql;
+using Testcontainers.PostgreSql;
+using Xunit;
+
+namespace InTask.IntegrationTests.Repositories;
+
+public class TaskItemRepositoryTests
+{
+    [Fact]
+    public async Task AddAsync_ShouldPersistTaskAndPendingEvent_WhenTaskIsNew()
+    {
+        // Arrange
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
+        await postgres.StartAsync(cancellationToken);
+        await using var dataSource = NpgsqlDataSource.Create(postgres.GetConnectionString());
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await DatabaseSchema.ApplyAsync(postgres, cancellationToken);
+        var repository = new TaskItemRepository(dataSource);
+        var task = new TaskItem
+        {
+            Id = Guid.CreateVersion7(),
+            Title = "Review",
+            Description = "Review the changes",
+            UpdatedAt = new DateTimeOffset(2026, 1, 15, 10, 30, 0, TimeSpan.Zero)
+        };
+
+        // Act
+        await repository.AddAsync(task, cancellationToken);
+
+        // Assert
+        const string query = """
+            SELECT "Id", "Title", "Description", "IsCompleted", "CompletedAt", "UpdatedAt"
+            FROM "TaskItems"
+            WHERE "Id" = @Id
+            """;
+        var saved = await connection.QuerySingleAsync<TaskItem>(new CommandDefinition(query, new { task.Id }, cancellationToken: cancellationToken));
+        Assert.Equal(task.Id, saved.Id);
+        Assert.Equal(task.Title, saved.Title);
+        Assert.Equal(task.Description, saved.Description);
+        Assert.Equal(task.UpdatedAt, saved.UpdatedAt);
+        Assert.False(saved.IsCompleted);
+        Assert.Null(saved.CompletedAt);
+        const string eventQuery = """
+            SELECT "Id", "EventType", "Payload"::text, "Attempts",
+                   ("PublishedAt" IS NULL AND "NextAttemptAt" <= now()) AS "Pending"
+            FROM "OutboxMessages" WHERE "TaskId" = @Id
+            """;
+        var message = await connection.QuerySingleAsync<(Guid Id, string Type, string Payload, int Attempts, bool Pending)>(
+            new CommandDefinition(eventQuery, new { task.Id }, cancellationToken: cancellationToken));
+        Assert.NotEqual(task.Id, message.Id);
+        Assert.Equal("TaskCreated.v1", message.Type);
+        Assert.Equal(0, message.Attempts);
+        Assert.True(message.Pending);
+        using var payload = JsonDocument.Parse(message.Payload);
+        Assert.Equal(task.Id, payload.RootElement.GetProperty("taskId").GetGuid());
+        Assert.Equal(task.Title, payload.RootElement.GetProperty("title").GetString());
+        Assert.Equal(task.Description, payload.RootElement.GetProperty("description").GetString());
+        Assert.Equal(task.UpdatedAt, payload.RootElement.GetProperty("createdAt").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task AddAsync_ShouldRollBackTask_WhenOutboxInsertFails()
+    {
+        // Arrange
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
+        await postgres.StartAsync(cancellationToken);
+        await using var dataSource = NpgsqlDataSource.Create(postgres.GetConnectionString());
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await DatabaseSchema.ApplyAsync(postgres, cancellationToken);
+        var repository = new TaskItemRepository(dataSource);
+        var task = new TaskItem
+        {
+            Id = Guid.CreateVersion7(),
+            Title = "Review",
+            Description = "Review the changes",
+            UpdatedAt = new DateTimeOffset(2026, 1, 15, 10, 30, 0, TimeSpan.Zero)
+        };
+
+        const string rejectEvent = """ALTER TABLE "OutboxMessages" ADD CONSTRAINT reject_event CHECK (false)""";
+        await connection.ExecuteAsync(new CommandDefinition(rejectEvent, cancellationToken: cancellationToken));
+
+        // Act
+        var failure = await Assert.ThrowsAsync<PostgresException>(() => repository.AddAsync(task, cancellationToken));
+
+        // Assert
+        Assert.Equal("reject_event", failure.ConstraintName);
+        const string exists = """SELECT EXISTS (SELECT 1 FROM "TaskItems" WHERE "Id" = @Id)""";
+        Assert.False(await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(exists, new { task.Id }, cancellationToken: cancellationToken)));
+    }
+
+    [Fact]
+    public async Task AddAsync_ShouldCreateOneTaskAndEvent_WhenConcurrentRequestsShareAKey()
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        await using var postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
+        await postgres.StartAsync(token);
+        await DatabaseSchema.ApplyAsync(postgres, token);
+        await using var dataSource = NpgsqlDataSource.Create(postgres.GetConnectionString());
+        var repository = new TaskItemRepository(dataSource);
+        var key = Guid.NewGuid();
+
+        // Act
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
+            repository.AddAsync(TaskItemFactory.Create("Review", "Original"), token, key)));
+        await Assert.ThrowsAsync<IdempotencyConflictException>(() =>
+            repository.AddAsync(TaskItemFactory.Create("Review", "Different"), token, key));
+
+        // Assert
+        Assert.Single(results.Distinct());
+        await using var connection = await dataSource.OpenConnectionAsync(token);
+        const string counts = """
+            SELECT (SELECT count(*) FROM "TaskItems"), (SELECT count(*) FROM "OutboxMessages")
+            """;
+        Assert.Equal((1L, 1L), await connection.QuerySingleAsync<(long, long)>(
+            new CommandDefinition(counts, cancellationToken: token)));
+    }
+}

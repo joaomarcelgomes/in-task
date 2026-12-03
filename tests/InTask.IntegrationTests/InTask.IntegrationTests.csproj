@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Grpc.Net.Client" Version="2.64.0" />
+    <PackageReference Include="Google.Protobuf" Version="3.27.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.64.0" PrivateAssets="all" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.14.0" />
+    <PackageReference Include="Testcontainers.RabbitMq" Version="4.14.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit.v3" Version="4.0.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Hosts/InTask.Host.Grpc.Tasks/InTask.Host.Grpc.Tasks.csproj" Aliases="GrpcHost" />
+    <ProjectReference Include="../../src/Hosts/InTask.Host.Worker/InTask.Host.Worker.csproj" />
+    <Protobuf Include="../../src/Hosts/InTask.Host.Grpc.Tasks/Protos/tasks.proto" ProtoRoot="../../src/Hosts/InTask.Host.Grpc.Tasks/Protos" GrpcServices="Client" />
+    <None Include="../../src/InTask.Infra/Persistence/**/*.sql" Link="Schema/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\..\src\InTask.Infra\InTask.Infra.csproj" />
+  </ItemGroup>
+</Project>
