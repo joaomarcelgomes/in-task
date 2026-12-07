@@ -47,6 +47,9 @@ spec:
           ports:
             - containerPort: 8080
           envFrom:
+            - configMapRef:
+                name: intask-telemetry
+                optional: true
             - secretRef:
                 name: intask-task-db
           readinessProbe:

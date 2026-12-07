@@ -2,6 +2,8 @@
 
 InTask creates tasks over gRPC and stores each task and its creation event in one PostgreSQL transaction. A Hangfire worker delivers the event to RabbitMQ. The history host consumes `intask.task-created.v2` and saves each creation payload in its own PostgreSQL database before acknowledging delivery.
 
+For Grafana dashboards, distributed traces, correlated logs and runtime metrics, see the [observability guide](deploy/observability/README.md).
+
 ## Run locally
 
 From the repository root, start the stack with Docker Compose. Database migrations run during startup.

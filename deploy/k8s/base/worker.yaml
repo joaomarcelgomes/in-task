@@ -33,6 +33,9 @@ spec:
             limits:
               memory: 384Mi
           envFrom:
+            - configMapRef:
+                name: intask-telemetry
+                optional: true
             - secretRef:
                 name: intask-worker
           readinessProbe:

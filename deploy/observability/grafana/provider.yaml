@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: InTask
+    folder: InTask
+    type: file
+    options:
+      path: /var/lib/intask-dashboards

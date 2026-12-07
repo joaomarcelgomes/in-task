@@ -9,6 +9,8 @@ spec:
   ports:
     - name: amqp
       port: 5672
+    - name: prometheus
+      port: 15692
 ---
 apiVersion: apps/v1
 kind: StatefulSet
