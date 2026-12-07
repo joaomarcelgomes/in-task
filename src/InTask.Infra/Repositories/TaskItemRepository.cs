@@ -29,6 +29,24 @@ public sealed class TaskItemRepository(NpgsqlDataSource dataSource) : ITaskItemR
         }
     }
 
+    public async Task<TaskItem?> UpdateAsync(Guid id, string title, string description, bool isCompleted, CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            UPDATE "TaskItems"
+            SET "Title" = @Title, "Description" = @Description, "IsCompleted" = @IsCompleted,
+                "CompletedAt" = CASE WHEN @IsCompleted THEN COALESCE("CompletedAt", statement_timestamp()) END,
+                "UpdatedAt" = CASE
+                    WHEN ("Title", "Description", "IsCompleted") IS DISTINCT FROM (@Title, @Description, @IsCompleted)
+                    THEN GREATEST("UpdatedAt", statement_timestamp()) ELSE "UpdatedAt" END
+            WHERE "Id" = @Id
+            RETURNING "Id", "Title", "Description", "IsCompleted", "CompletedAt", "CreatedAt", "UpdatedAt"
+            """;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var command = new CommandDefinition(query, new { Id = id, Title = title, Description = description, IsCompleted = isCompleted },
+            cancellationToken: cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<TaskItem>(command);
+    }
+
     public async Task<Guid> AddAsync(TaskItem taskItem, CancellationToken cancellationToken = default, Guid? requestId = null)
     {
         const string insertTask = """
