@@ -1,6 +1,0 @@
-@InTask.Host.ApiGateway_HostAddress = http://localhost:5173
-
-GET {{InTask.Host.ApiGateway_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###

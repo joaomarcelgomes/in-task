@@ -1,23 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-
   <ItemGroup>
-    <PackageReference Include="Grpc.Net.ClientFactory" Version="2.60.0" />
-    <PackageReference Include="Google.Protobuf" Version="3.25.1" />
-    <PackageReference Include="Grpc.Tools" Version="2.60.0">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
+    <PackageReference Include="Grpc.Net.ClientFactory" Version="2.64.0" />
+    <PackageReference Include="Google.Protobuf" Version="3.27.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.64.0" PrivateAssets="all" />
+    <Protobuf Include="../InTask.Host.Grpc.Tasks/Protos/tasks.proto" ProtoRoot="../InTask.Host.Grpc.Tasks/Protos" GrpcServices="Client" />
   </ItemGroup>
-
-<ItemGroup>
-  <Protobuf Include="protos/tasks.proto" GrpcServices="Client" ProtoRoot="protos" />
-  <Protobuf Include="protos/history.proto" GrpcServices="Client" ProtoRoot="protos" />
-</ItemGroup>
-
 </Project>
