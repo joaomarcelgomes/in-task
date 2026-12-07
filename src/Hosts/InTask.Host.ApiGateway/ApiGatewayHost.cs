@@ -17,8 +17,10 @@ public static class ApiGatewayHost
         {
             policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod();
         }));
-        builder.Services.AddControllers();
-        builder.Services.AddGrpcClient<TaskService.TaskServiceClient>(options => options.Address = new Uri(taskServiceUrl));
+        builder.Services.AddControllers().AddApplicationPart(typeof(ApiGatewayHost).Assembly);
+        builder.Services.AddGrpcClient<TaskService.TaskServiceClient>(options => options.Address = new Uri(taskServiceUrl))
+            // A task accepted near the 4 MiB create limit also carries ID, status and timestamps on read.
+            .ConfigureChannel(options => options.MaxReceiveMessageSize = 8 * 1024 * 1024);
 
         var app = builder.Build();
         app.UseCors(FrontendPolicy);

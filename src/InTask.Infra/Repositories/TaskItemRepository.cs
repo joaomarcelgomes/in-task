@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Dapper;
@@ -12,11 +13,27 @@ namespace InTask.Infra.Repositories;
 
 public sealed class TaskItemRepository(NpgsqlDataSource dataSource) : ITaskItemRepository
 {
+    public async IAsyncEnumerable<TaskItem> ListAsync(bool? isCompleted, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            SELECT "Id", "Title", "Description", "IsCompleted", "CompletedAt", "CreatedAt", "UpdatedAt"
+            FROM "TaskItems"
+            WHERE CAST(@IsCompleted AS boolean) IS NULL OR "IsCompleted" = @IsCompleted
+            ORDER BY "CreatedAt" DESC, "Id" DESC
+            """;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var rows = connection.QueryUnbufferedAsync<TaskItem>(query, new { IsCompleted = isCompleted });
+        await foreach (var task in rows.WithCancellation(cancellationToken))
+        {
+            yield return task;
+        }
+    }
+
     public async Task<Guid> AddAsync(TaskItem taskItem, CancellationToken cancellationToken = default, Guid? requestId = null)
     {
         const string insertTask = """
-            INSERT INTO "TaskItems" ("Id", "Title", "Description", "IsCompleted", "CompletedAt", "UpdatedAt")
-            VALUES (@Id, @Title, @Description, @IsCompleted, @CompletedAt, @UpdatedAt)
+            INSERT INTO "TaskItems" ("Id", "Title", "Description", "IsCompleted", "CompletedAt", "CreatedAt", "UpdatedAt")
+            VALUES (@Id, @Title, @Description, @IsCompleted, @CompletedAt, @CreatedAt, @UpdatedAt)
             """;
 
         const string insertEvent = """
@@ -24,12 +41,13 @@ public sealed class TaskItemRepository(NpgsqlDataSource dataSource) : ITaskItemR
             VALUES (@EventId, @Id, @EventType, CAST(@Payload AS jsonb), @OccurredAt, @OccurredAt)
             """;
 
-        var created = new TaskCreatedV1(taskItem.Id, taskItem.Title, taskItem.Description, taskItem.UpdatedAt);
+        var created = new TaskCreatedV2(taskItem.Id, taskItem.Title, taskItem.Description ?? string.Empty,
+            taskItem.IsCompleted ? TaskCreatedV2.Completed : TaskCreatedV2.Pending, taskItem.CreatedAt, taskItem.UpdatedAt);
         var message = new
         {
             EventId = Guid.CreateVersion7(),
             taskItem.Id,
-            TaskCreatedV1.EventType,
+            TaskCreatedV2.EventType,
             Payload = JsonSerializer.Serialize(created, JsonSerializerOptions.Web),
             OccurredAt = created.CreatedAt
         };

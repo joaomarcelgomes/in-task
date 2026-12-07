@@ -13,7 +13,29 @@ public sealed class TasksController(TaskService.TaskServiceClient tasks) : Contr
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(5);
 
     [HttpGet]
-    public IActionResult ListTasks([FromQuery] string? status) => NotImplementedByTaskService("ListTasks");
+    public async Task<IActionResult> ListTasks([FromQuery] string? status, CancellationToken cancellationToken)
+    {
+        var request = new ListTasksRequest();
+        if (Request.Query.ContainsKey("status"))
+        {
+            request.Status = status ?? string.Empty;
+        }
+        try
+        {
+            using var call = tasks.ListTasks(request, cancellationToken: cancellationToken);
+            var items = new List<TaskSummaryDto>();
+            await foreach (var task in call.ResponseStream.ReadAllAsync(cancellationToken))
+            {
+                items.Add(new TaskSummaryDto(task.Id, task.Title, task.Description, task.Status,
+                    task.CreatedAt.ToDateTimeOffset(), task.UpdatedAt.ToDateTimeOffset()));
+            }
+            return Ok(new { Items = items });
+        }
+        catch (RpcException exception)
+        {
+            return RpcErrorMapper.ToActionResult(exception);
+        }
+    }
 
     [HttpPost]
     public async Task<IActionResult> CreateTask(

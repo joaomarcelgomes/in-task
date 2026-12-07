@@ -13,6 +13,73 @@ namespace InTask.IntegrationTests.Repositories;
 public class TaskItemRepositoryTests
 {
     [Fact]
+    public async Task ListAsync_ShouldReturnPersistedDates_WhenTaskHasBeenCompleted()
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        await using var postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
+        await postgres.StartAsync(token);
+        await DatabaseSchema.ApplyAsync(postgres, token);
+        await using var database = NpgsqlDataSource.Create(postgres.GetConnectionString());
+        var repository = new TaskItemRepository(database);
+        var createdAt = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var task = new TaskItem
+        {
+            Id = Guid.NewGuid(),
+            Title = "Review",
+            Description = "Reviewed",
+            IsCompleted = true,
+            CreatedAt = createdAt,
+            CompletedAt = createdAt.AddDays(1),
+            UpdatedAt = createdAt.AddDays(2)
+        };
+        await repository.AddAsync(task, token);
+
+        // Act
+        var result = await repository.ListAsync(true, token).SingleAsync(token);
+
+        // Assert
+        Assert.Equal(task.CreatedAt, result.CreatedAt);
+        Assert.Equal(task.CompletedAt, result.CompletedAt);
+        Assert.Equal(task.UpdatedAt, result.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task ListAsync_ShouldPreserveCreationTime_WhenExistingTasksAreMigrated()
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        await using var postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
+        await postgres.StartAsync(token);
+        await using var database = NpgsqlDataSource.Create(postgres.GetConnectionString());
+        await using var connection = await database.OpenConnectionAsync(token);
+        var originalSchema = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "Schema", "Migrations", "001_task_outbox.sql"), token);
+        await connection.ExecuteAsync(new CommandDefinition(originalSchema, cancellationToken: token));
+        var created = new DateTimeOffset(2024, 2, 3, 4, 5, 6, TimeSpan.Zero);
+        const string seed = """
+            INSERT INTO "TaskItems" ("Id", "Title", "IsCompleted", "UpdatedAt") VALUES (@Id, 'Legacy', false, @Created)
+            """;
+        await connection.ExecuteAsync(new CommandDefinition(seed, new
+        {
+            Id = Guid.NewGuid(),
+            Created = created
+        }, cancellationToken: token));
+
+        // Act
+        await DatabaseSchema.ApplyAsync(postgres, token);
+        const string update = """UPDATE "TaskItems" SET "UpdatedAt" = now()""";
+        await connection.ExecuteAsync(new CommandDefinition(update, cancellationToken: token));
+        await DatabaseSchema.ApplyAsync(postgres, token);
+        var items = await new TaskItemRepository(database).ListAsync(null, token).ToListAsync(token);
+
+        // Assert
+        var task = Assert.Single(items);
+        Assert.Equal(created, task.CreatedAt);
+        Assert.True(task.UpdatedAt > task.CreatedAt);
+    }
+
+    [Fact]
     public async Task AddAsync_ShouldPersistTaskAndPendingEvent_WhenTaskIsNew()
     {
         // Arrange
@@ -28,6 +95,7 @@ public class TaskItemRepositoryTests
             Id = Guid.CreateVersion7(),
             Title = "Review",
             Description = "Review the changes",
+            CreatedAt = new DateTimeOffset(2026, 1, 14, 10, 30, 0, TimeSpan.Zero),
             UpdatedAt = new DateTimeOffset(2026, 1, 15, 10, 30, 0, TimeSpan.Zero)
         };
 
@@ -63,7 +131,7 @@ public class TaskItemRepositoryTests
         Assert.Equal(task.Title, payload.RootElement.GetProperty("title").GetString());
         Assert.Equal(task.Description, payload.RootElement.GetProperty("description").GetString());
         Assert.Equal("pending", payload.RootElement.GetProperty("status").GetString());
-        Assert.Equal(task.UpdatedAt, payload.RootElement.GetProperty("createdAt").GetDateTimeOffset());
+        Assert.Equal(task.CreatedAt, payload.RootElement.GetProperty("createdAt").GetDateTimeOffset());
         Assert.Equal(task.UpdatedAt, payload.RootElement.GetProperty("updatedAt").GetDateTimeOffset());
         Assert.False(payload.RootElement.TryGetProperty("taskId", out _));
     }
@@ -84,6 +152,7 @@ public class TaskItemRepositoryTests
             Id = Guid.CreateVersion7(),
             Title = "Review",
             Description = "Review the changes",
+            CreatedAt = new DateTimeOffset(2026, 1, 14, 10, 30, 0, TimeSpan.Zero),
             UpdatedAt = new DateTimeOffset(2026, 1, 15, 10, 30, 0, TimeSpan.Zero)
         };
 
