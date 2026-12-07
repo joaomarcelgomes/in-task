@@ -34,6 +34,7 @@ public static class TaskItemFactory
             Title = title,
             Description = description,
             IsCompleted = false,
+            CreatedAt = now,
             UpdatedAt = now
         };
     }

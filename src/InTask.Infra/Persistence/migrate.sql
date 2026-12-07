@@ -17,4 +17,9 @@ SELECT NOT EXISTS (SELECT FROM "InTaskMigrations" WHERE "Version" = 3) AS apply_
 \ir Migrations/003_outbox_nack_count.sql
 INSERT INTO "InTaskMigrations" ("Version") VALUES (3);
 \endif
+SELECT NOT EXISTS (SELECT FROM "InTaskMigrations" WHERE "Version" = 4) AS apply_fourth \gset
+\if :apply_fourth
+\ir Migrations/004_task_created_at.sql
+INSERT INTO "InTaskMigrations" ("Version") VALUES (4);
+\endif
 COMMIT;

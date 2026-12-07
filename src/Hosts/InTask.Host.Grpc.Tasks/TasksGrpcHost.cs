@@ -19,6 +19,7 @@ public static class TasksGrpcHost
         builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         builder.Services.AddScoped<ITaskItemRepository, TaskItemRepository>();
         builder.Services.AddScoped<CreateTaskUseCase>();
+        builder.Services.AddScoped<ListTasksUseCase>();
 
         var app = builder.Build();
         app.MapGrpcService<TaskService>();
