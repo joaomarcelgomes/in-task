@@ -24,12 +24,13 @@ public sealed class TaskItemRepository(NpgsqlDataSource dataSource) : ITaskItemR
             VALUES (@EventId, @Id, @EventType, CAST(@Payload AS jsonb), @OccurredAt, @OccurredAt)
             """;
 
-        var created = new TaskCreatedV1(taskItem.Id, taskItem.Title, taskItem.Description, taskItem.UpdatedAt);
+        var created = new TaskCreatedV2(taskItem.Id, taskItem.Title, taskItem.Description ?? string.Empty,
+            taskItem.IsCompleted ? TaskCreatedV2.Completed : TaskCreatedV2.Pending, taskItem.UpdatedAt, taskItem.UpdatedAt);
         var message = new
         {
             EventId = Guid.CreateVersion7(),
             taskItem.Id,
-            TaskCreatedV1.EventType,
+            TaskCreatedV2.EventType,
             Payload = JsonSerializer.Serialize(created, JsonSerializerOptions.Web),
             OccurredAt = created.CreatedAt
         };
