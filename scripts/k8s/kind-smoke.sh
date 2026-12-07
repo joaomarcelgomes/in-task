@@ -26,7 +26,7 @@ trap cleanup EXIT
 kind create cluster --name "$cluster" --kubeconfig "$KUBECONFIG" --wait 180s \
     --image "${KIND_NODE_IMAGE:-kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5}"
 images=()
-for host in api-gateway grpc-tasks worker migrate; do images+=("$IMAGE_PREFIX/$host:$IMAGE_TAG"); done
+for host in api-gateway grpc-tasks worker history migrate; do images+=("$IMAGE_PREFIX/$host:$IMAGE_TAG"); done
 for image in postgres:18-alpine rabbitmq:4-management-alpine; do
     docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
     images+=("$image")
@@ -38,10 +38,11 @@ rm "$tmp/images.tar"
 kubectl create namespace "$INTASK_NAMESPACE"
 kubectl label namespace "$INTASK_NAMESPACE" intask-smoke=true
 
-# The disposable database uses three independent logins.
+# Use separate runtime credentials for the application and history database.
 migration_password=$(openssl rand -hex 24)
 task_password=$(openssl rand -hex 24)
 worker_password=$(openssl rand -hex 24)
+history_password=$(openssl rand -hex 24)
 broker_password=$(openssl rand -hex 24)
 secret() { "${k[@]}" create secret generic "$1" --from-env-file=/dev/stdin; }
 secret intask-local-postgres <<ENV
@@ -60,6 +61,17 @@ secret intask-worker <<ENV
 ConnectionStrings__InTask=Host=postgres;Database=intask;Username=intask_worker;Password=$worker_password
 ConnectionStrings__RabbitMQ=amqp://intask:$broker_password@rabbitmq:5672/
 ENV
+secret intask-history <<ENV
+ConnectionStrings__History=Host=postgres;Database=intask_history;Username=intask_history;Password=$history_password
+ConnectionStrings__RabbitMQ=amqp://intask:$broker_password@rabbitmq:5672/
+ENV
+secret intask-history-migration-db <<ENV
+PGHOST=postgres
+PGDATABASE=intask_history
+PGUSER=intask
+PGPASSWORD=$migration_password
+HISTORY_DB_ROLE=intask_history
+ENV
 secret intask-migration-db <<ENV
 PGHOST=postgres
 PGDATABASE=intask
@@ -75,6 +87,8 @@ done
 "${k[@]}" exec -i postgres-0 -- psql -X -v ON_ERROR_STOP=1 -U intask -d intask <<SQL
 CREATE ROLE intask_tasks LOGIN PASSWORD '$task_password';
 CREATE ROLE intask_worker LOGIN PASSWORD '$worker_password';
+CREATE ROLE intask_history LOGIN PASSWORD '$history_password';
+CREATE DATABASE intask_history;
 SQL
 
 # Reject the rollout if the migration job fails, even on a clean namespace.

@@ -46,7 +46,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         run: |
           images=()
-          for host in api-gateway grpc-tasks worker migrate; do
+          for host in api-gateway grpc-tasks worker history migrate; do
             images+=("ghcr.io/${GITHUB_REPOSITORY,,}/$host:$GITHUB_SHA")
           done
           docker image save --platform linux/amd64 "${images[@]}" | gzip -1 > "$RUNNER_TEMP/intask-images.tar.gz"
@@ -82,7 +82,7 @@ jobs:
           echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker image load -i "$RUNNER_TEMP/intask-images.tar.gz"
-          for host in api-gateway grpc-tasks worker migrate; do
+          for host in api-gateway grpc-tasks worker history migrate; do
             docker push "$prefix/$host:$GITHUB_SHA"
           done
 

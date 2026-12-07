@@ -7,6 +7,9 @@ IMAGE_TAG and FRONTEND_ORIGIN. Provide namespace Secrets before running:
   intask-migration-db: PGHOST, PGDATABASE, PGUSER, PGPASSWORD, TASK_DB_ROLE, WORKER_DB_ROLE
   intask-task-db: ConnectionStrings__InTask
   intask-worker: ConnectionStrings__InTask, ConnectionStrings__RabbitMQ
+  intask-history: ConnectionStrings__History, ConnectionStrings__RabbitMQ
+  intask-history-migration-db: PGHOST, PGDATABASE, PGUSER, PGPASSWORD, HISTORY_DB_ROLE
+Provision the history database and its runtime role before deployment.
 The migration account owns the task schema and provisions the Hangfire schema
 for the existing worker role. PostgreSQL TLS options can be passed as PG* variables.
 For HTTPS ingress set INGRESS_HOST, INGRESS_CLASS and TLS_SECRET. For private
@@ -32,7 +35,7 @@ resources:
   - resources
 images:
 YAML
-    for component in api-gateway grpc-tasks worker migrate; do
+    for component in api-gateway grpc-tasks worker history migrate; do
         printf '  - name: intask/%s\n    newName: %s/%s\n    newTag: "%s"\n' \
             "$component" "$IMAGE_PREFIX" "$component" "$IMAGE_TAG" >> "$tmp/kustomization.yaml"
     done
@@ -86,7 +89,7 @@ done
 
 render base > "$tmp/hosts.yaml"
 "${k[@]}" apply -f "$tmp/hosts.yaml"
-for host in grpc-tasks api-gateway worker; do
+for host in grpc-tasks api-gateway worker history; do
     "${k[@]}" rollout status "deployment/$host" --timeout=4m
 done
 
