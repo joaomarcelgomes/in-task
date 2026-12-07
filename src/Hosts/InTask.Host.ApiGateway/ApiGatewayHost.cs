@@ -1,4 +1,6 @@
+using Grpc.Health.V1;
 using InTask.Host.Grpc.Tasks.Contracts;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 
 namespace InTask.Host.ApiGateway;
 
@@ -22,7 +24,12 @@ public static class ApiGatewayHost
             // A task accepted near the 4 MiB create limit also carries ID, status and timestamps on read.
             .ConfigureChannel(options => options.MaxReceiveMessageSize = 8 * 1024 * 1024);
 
+        builder.Services.AddGrpcClient<Health.HealthClient>(options => options.Address = new Uri(taskServiceUrl));
+        builder.Services.AddHealthChecks().AddCheck<TaskServiceHealthCheck>("task-service");
+
         var app = builder.Build();
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+        app.MapHealthChecks("/health/ready");
         app.UseCors(FrontendPolicy);
         app.MapControllers();
         return app;

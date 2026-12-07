@@ -13,6 +13,8 @@ public sealed class TaskGatewayFixture : IAsyncLifetime
 {
     private readonly DisposalTracker _resources = new();
     internal NpgsqlDataSource Database { get; private set; } = null!;
+    internal string AdminConnectionString { get; private set; } = null!;
+    internal Uri TaskServiceAddress { get; private set; } = null!;
     internal HttpClient Gateway { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
@@ -22,6 +24,7 @@ public sealed class TaskGatewayFixture : IAsyncLifetime
         _resources.Add(postgres);
         await postgres.StartAsync(token);
         await DatabaseSchema.ApplyAsync(postgres, token);
+        AdminConnectionString = new NpgsqlConnectionStringBuilder(postgres.GetConnectionString()) { Database = "template1" }.ConnectionString;
         Database = NpgsqlDataSource.Create(postgres.GetConnectionString());
         _resources.Add(Database);
 
@@ -29,6 +32,7 @@ public sealed class TaskGatewayFixture : IAsyncLifetime
             [$"--ConnectionStrings:InTask={postgres.GetConnectionString()}", "--urls=http://127.0.0.1:0",
                 "--Kestrel:EndpointDefaults:Protocols=Http2"]);
         await StartAsync(api, token);
+        TaskServiceAddress = new Uri(api.Urls.Single());
         var gateway = GatewayHost::InTask.Host.ApiGateway.ApiGatewayHost.Build(
             [$"--GrpcServices:TaskServiceUrl={api.Urls.Single()}", "--urls=http://127.0.0.1:0",
                 "--Kestrel:EndpointDefaults:Protocols=Http1"]);

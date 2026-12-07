@@ -1,0 +1,36 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: intask-migrate
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 180
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70 # postgres in postgres:18-alpine
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: intask/migrate
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command: ["psql"]
+          args: ["-X", "-w", "-v", "ON_ERROR_STOP=1", "-v", "task_role=$(TASK_DB_ROLE)", "-v", "worker_role=$(WORKER_DB_ROLE)", "-f", "/schema/migrate.sql", "-f", "/schema/grant-runtime.sql"]
+          envFrom:
+            - secretRef:
+                name: intask-migration-db
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
