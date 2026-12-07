@@ -24,6 +24,44 @@ services:
       - ./src/InTask.Infra/Persistence:/schema:ro
     command: ["psql", "-h", "postgres", "-U", "intask", "-d", "intask", "-f", "/schema/migrate.sql"]
 
+  history-postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: intask_history
+      POSTGRES_USER: history
+      POSTGRES_PASSWORD: history-local
+    volumes:
+      - history-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "history", "-d", "intask_history"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  history-migrate:
+    image: postgres:18-alpine
+    depends_on:
+      history-postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: history-local
+    volumes:
+      - ./src/Hosts/InTask.Host.History/schema.sql:/schema/history.sql:ro
+    command: ["psql", "-h", "history-postgres", "-U", "history", "-d", "intask_history", "-v", "ON_ERROR_STOP=1", "-v", "history_role=history", "-f", "/schema/history.sql"]
+
+  history:
+    build:
+      context: .
+      dockerfile: src/Hosts/InTask.Host.History/Dockerfile
+    environment:
+      ConnectionStrings__History: Host=history-postgres;Database=intask_history;Username=history;Password=history-local
+      ConnectionStrings__RabbitMQ: amqp://intask:intask-local@rabbitmq:5672/
+    depends_on:
+      history-migrate:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+
   rabbitmq:
     image: rabbitmq:4-management-alpine
     hostname: rabbitmq
@@ -76,5 +114,6 @@ services:
       - "127.0.0.1:${GATEWAY_PORT:-5080}:8080"
 
 volumes:
+  history-data:
   postgres-data:
   rabbitmq-data:

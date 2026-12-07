@@ -1,6 +1,6 @@
 # InTask
 
-InTask creates tasks over gRPC and stores each task and its creation event in one PostgreSQL transaction. A Hangfire worker delivers the event to RabbitMQ.
+InTask creates tasks over gRPC and stores each task and its creation event in one PostgreSQL transaction. A Hangfire worker delivers the event to RabbitMQ. The history host consumes `intask.task-created.v2` and saves each creation payload in its own PostgreSQL database before acknowledging delivery.
 
 ## Run locally
 
@@ -8,7 +8,14 @@ From the repository root, start the stack with Docker Compose. Database migratio
 
 ```sh
 docker compose up --build -d
-docker compose logs -f grpc-tasks worker
+docker compose logs -f grpc-tasks worker history
+```
+
+To inspect the most recently recorded events in the local history database, run:
+
+```sh
+docker compose exec history-postgres psql -U history -d intask_history \
+  -c 'SELECT event_id, recorded_at, payload FROM task_created_history ORDER BY recorded_at DESC LIMIT 10'
 ```
 
 The API serves `intask.v1.TaskService/CreateTask` over plaintext HTTP/2 at `127.0.0.1:8080`. Set `GRPC_TASKS_PORT` to use another port. With `grpcurl` installed, create a task:
