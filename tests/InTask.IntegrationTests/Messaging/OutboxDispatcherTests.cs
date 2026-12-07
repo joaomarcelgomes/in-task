@@ -15,6 +15,48 @@ namespace InTask.IntegrationTests.Messaging;
 public class OutboxDispatcherTests
 {
     [Fact]
+    public async Task DispatchNextAsync_ShouldDeliverOriginalEvent_WhenTaskWasDeletedBeforePublication()
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        await using var postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();
+        await using var rabbit = new RabbitMqBuilder("rabbitmq:4-management-alpine").Build();
+        await Task.WhenAll(postgres.StartAsync(token), rabbit.StartAsync(token));
+        await using var database = NpgsqlDataSource.Create(postgres.GetConnectionString());
+        await using var sql = await database.OpenConnectionAsync(token);
+        await DatabaseSchema.ApplyAsync(postgres, token);
+        var factory = new ConnectionFactory { Uri = new Uri(rabbit.GetConnectionString()) };
+        await using var publisher = new TaskCreatedPublisher(factory);
+        await using var connection = await factory.CreateConnectionAsync(token);
+        await using var channel = await connection.CreateChannelAsync(cancellationToken: token);
+        var dispatcher = new OutboxDispatcher(database, publisher, NullLogger<OutboxDispatcher>.Instance);
+        var repository = new TaskItemRepository(database);
+        var task = TaskItemFactory.Create("Review", "Original");
+        var key = Guid.NewGuid();
+        await repository.AddAsync(task, token, key);
+        const string pendingEvent = """
+            SELECT "Id" FROM "OutboxMessages" WHERE "TaskId" = @Id AND "PublishedAt" IS NULL
+            """;
+        var eventId = await sql.QuerySingleAsync<Guid>(new CommandDefinition(pendingEvent, new { task.Id }, cancellationToken: token));
+        Assert.True(await repository.DeleteAsync(task.Id, token));
+        var retry = TaskItemFactory.Create(task.Title, task.Description!);
+        Assert.Equal(task.Id, await repository.AddAsync(retry, token, key));
+
+        // Act
+        var dispatched = await dispatcher.DispatchNextAsync(token);
+
+        // Assert
+        Assert.True(dispatched);
+        var message = await channel.BasicGetAsync("intask.task-created.v2", autoAck: true, token);
+        Assert.NotNull(message);
+        Assert.Equal(eventId.ToString(), message.BasicProperties.MessageId);
+        using var payload = JsonDocument.Parse(message.Body);
+        Assert.Equal(task.Id, payload.RootElement.GetProperty("id").GetGuid());
+        Assert.Equal(task.Title, payload.RootElement.GetProperty("title").GetString());
+        Assert.False(await dispatcher.DispatchNextAsync(token));
+    }
+
+    [Fact]
     public async Task DispatchNextAsync_ShouldPreservePayloadAndMessageId_WhenLegacyEventIsPending()
     {
         // Arrange

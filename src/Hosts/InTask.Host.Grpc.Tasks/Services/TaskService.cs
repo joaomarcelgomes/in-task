@@ -6,7 +6,8 @@ using InTask.Host.Grpc.Tasks.Contracts;
 
 namespace InTask.Host.Grpc.Tasks.Services;
 
-public sealed class TaskService(CreateTaskUseCase createTask, ListTasksUseCase listTasks, UpdateTaskUseCase updateTask) : Contracts.TaskService.TaskServiceBase
+public sealed class TaskService(CreateTaskUseCase createTask, ListTasksUseCase listTasks, UpdateTaskUseCase updateTask,
+    DeleteTaskUseCase deleteTask) : Contracts.TaskService.TaskServiceBase
 {
     public override async Task ListTasks(ListTasksRequest request, IServerStreamWriter<TaskSummary> stream, ServerCallContext context)
     {
@@ -23,6 +24,16 @@ public sealed class TaskService(CreateTaskUseCase createTask, ListTasksUseCase l
         return task is null
             ? throw new RpcException(new Status(StatusCode.NotFound, "Task not found."))
             : ToSummary(task);
+    }
+
+    public override async Task<Empty> DeleteTask(DeleteTaskRequest request, ServerCallContext context)
+    {
+        if (!await deleteTask.ExecuteAsync(request.Id, context.CancellationToken))
+        {
+            throw new RpcException(new Status(StatusCode.NotFound, "Task not found."));
+        }
+
+        return new Empty();
     }
 
     private static TaskSummary ToSummary(TaskItem task) => new()
