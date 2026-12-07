@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using InTask.Observability;
 using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,7 +14,9 @@ internal sealed class HistoryConsumer(
     ConnectionFactory factory, NpgsqlDataSource history, ILogger<HistoryConsumer> logger) : BackgroundService
 {
     private const string Queue = "intask.task-created.v2";
-    private const string ReadyFile = "/tmp/intask-history-ready";
+    internal const string ReadyFile = "/tmp/intask-history-ready";
+
+    private static readonly System.Diagnostics.Metrics.Counter<long> Deliveries = Telemetry.Meter.CreateCounter<long>("intask.history.deliveries");
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -55,6 +59,11 @@ internal sealed class HistoryConsumer(
         };
         consumer.ReceivedAsync += async (_, delivery) =>
         {
+            using var span = Telemetry.Activities.StartActivity($"process {Queue}", ActivityKind.Consumer,
+                MessageTrace.Extract(delivery.BasicProperties.Headers));
+            span?.SetTag("messaging.system", "rabbitmq");
+            span?.SetTag("messaging.destination.name", Queue);
+            span?.SetTag("messaging.message.id", delivery.BasicProperties.MessageId);
             try
             {
                 await using var insert = history.CreateCommand("""
@@ -63,11 +72,16 @@ internal sealed class HistoryConsumer(
                     """);
                 insert.Parameters.AddWithValue(Guid.Parse(delivery.BasicProperties.MessageId!));
                 insert.Parameters.AddWithValue(NpgsqlDbType.Jsonb, Encoding.UTF8.GetString(delivery.Body.Span));
-                await insert.ExecuteNonQueryAsync(token);
+                var inserted = await insert.ExecuteNonQueryAsync(token);
                 await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, token);
+                Deliveries.Add(1, new KeyValuePair<string, object?>("outcome", inserted == 1 ? "stored" : "duplicate"));
+                logger.LogInformation("Acknowledged task creation event {EventId}", delivery.BasicProperties.MessageId);
             }
             catch (Exception error)
             {
+                span?.SetStatus(ActivityStatusCode.Error, error.GetType().Name);
+                Deliveries.Add(1, new KeyValuePair<string, object?>("outcome", "error"));
+                logger.LogWarning("Could not archive or acknowledge event {EventId}", delivery.BasicProperties.MessageId);
                 // Closing the channel returns the unacknowledged delivery to RabbitMQ.
                 sessionEnded.TrySetException(error);
             }

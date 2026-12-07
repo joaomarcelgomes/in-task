@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using InTask.Observability;
 using System.Text;
 using InTask.Infra.Contracts.Events;
 using RabbitMQ.Client;
@@ -23,6 +25,10 @@ public sealed class TaskCreatedPublisher(ConnectionFactory factory) : IAsyncDisp
             throw new NotSupportedException($"Event type '{eventType}' has no queue.");
         }
 
+        using var send = Telemetry.Activities.StartActivity($"send {queueName}", ActivityKind.Producer);
+        send?.SetTag("messaging.system", "rabbitmq");
+        send?.SetTag("messaging.destination.name", queueName);
+        send?.SetTag("messaging.message.id", messageId.ToString());
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(10));
         var token = deadline.Token;
@@ -32,6 +38,7 @@ public sealed class TaskCreatedPublisher(ConnectionFactory factory) : IAsyncDisp
             var channel = await GetChannelAsync(token);
             var properties = new BasicProperties
             {
+                Headers = MessageTrace.Inject(Activity.Current),
                 Persistent = true,
                 ContentType = "application/json",
                 Type = eventType,
@@ -40,11 +47,15 @@ public sealed class TaskCreatedPublisher(ConnectionFactory factory) : IAsyncDisp
             await channel.BasicPublishAsync(string.Empty, queueName, mandatory: true, properties,
                 Encoding.UTF8.GetBytes(payload), token);
         }
-        catch (PublishException exception) when (exception.IsReturn && _channel is not null)
+        catch (Exception exception)
         {
-            var unroutableChannel = _channel;
-            _channel = null;
-            await unroutableChannel.DisposeAsync();
+            send?.SetStatus(ActivityStatusCode.Error, exception.GetType().Name);
+            if (exception is PublishException { IsReturn: true } && _channel is not null)
+            {
+                var unroutableChannel = _channel;
+                _channel = null;
+                await unroutableChannel.DisposeAsync();
+            }
             throw;
         }
         finally

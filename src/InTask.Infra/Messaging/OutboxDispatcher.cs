@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using InTask.Observability;
 using InTask.Infra.Repositories;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -21,6 +22,10 @@ public sealed class OutboxDispatcher(
             return false;
         }
 
+        using var dispatch = Telemetry.Activities.StartActivity("outbox.dispatch", ActivityKind.Internal,
+            MessageTrace.Parent(message.TraceParent, message.TraceState));
+        dispatch?.SetTag("messaging.message.id", message.Id.ToString());
+        dispatch?.SetTag("intask.outbox.attempt", message.Attempts);
         var start = Stopwatch.GetTimestamp();
         try
         {
@@ -28,6 +33,7 @@ public sealed class OutboxDispatcher(
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
+            dispatch?.SetStatus(ActivityStatusCode.Error, exception.GetType().Name);
             var nackCount = message.NackCount;
             if (exception is PublishException { IsReturn: false })
             {
