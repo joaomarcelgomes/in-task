@@ -9,6 +9,7 @@ import "google/protobuf/timestamp.proto";
 
 service TaskService {
   rpc ListTasks (ListTasksRequest) returns (stream TaskSummary);
+  rpc UpdateTask (UpdateTaskRequest) returns (TaskSummary);
   rpc CreateTask (CreateTaskRequest) returns (google.protobuf.Empty);
 }
 
@@ -20,6 +21,13 @@ message CreateTaskRequest {
 
 message ListTasksRequest {
   optional string status = 1;
+}
+
+message UpdateTaskRequest {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  string status = 4;
 }
 
 message TaskSummary {

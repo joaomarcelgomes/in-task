@@ -26,8 +26,7 @@ public sealed class TasksController(TaskService.TaskServiceClient tasks) : Contr
             var items = new List<TaskSummaryDto>();
             await foreach (var task in call.ResponseStream.ReadAllAsync(cancellationToken))
             {
-                items.Add(new TaskSummaryDto(task.Id, task.Title, task.Description, task.Status,
-                    task.CreatedAt.ToDateTimeOffset(), task.UpdatedAt.ToDateTimeOffset()));
+                items.Add(ToDto(task));
             }
             return Ok(new { Items = items });
         }
@@ -65,7 +64,28 @@ public sealed class TasksController(TaskService.TaskServiceClient tasks) : Contr
     }
 
     [HttpPut("{id}")]
-    public IActionResult UpdateTask(string id, [FromBody] UpdateTaskDto dto) => NotImplementedByTaskService("UpdateTask");
+    public async Task<IActionResult> UpdateTask(string id, [FromBody] UpdateTaskDto dto, CancellationToken cancellationToken)
+    {
+        var request = new UpdateTaskRequest
+        {
+            Id = id,
+            Title = dto.Title ?? string.Empty,
+            Description = dto.Description ?? string.Empty,
+            Status = dto.Status ?? string.Empty
+        };
+        try
+        {
+            var task = await tasks.UpdateTaskAsync(request, deadline: DateTime.UtcNow.Add(CallTimeout), cancellationToken: cancellationToken);
+            return Ok(ToDto(task));
+        }
+        catch (RpcException exception)
+        {
+            return RpcErrorMapper.ToActionResult(exception);
+        }
+    }
+
+    private static TaskSummaryDto ToDto(TaskSummary task) => new(task.Id, task.Title, task.Description,
+        task.Status, task.CreatedAt.ToDateTimeOffset(), task.UpdatedAt.ToDateTimeOffset());
 
     [HttpDelete("{id}")]
     public IActionResult DeleteTask(string id) => NotImplementedByTaskService("DeleteTask");
