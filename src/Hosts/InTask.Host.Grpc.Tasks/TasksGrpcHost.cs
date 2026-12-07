@@ -21,6 +21,7 @@ public static class TasksGrpcHost
         builder.Services.AddScoped<CreateTaskUseCase>();
         builder.Services.AddScoped<ListTasksUseCase>();
         builder.Services.AddScoped<UpdateTaskUseCase>();
+        builder.Services.AddScoped<DeleteTaskUseCase>();
 
         var app = builder.Build();
         app.MapGrpcService<TaskService>();

@@ -18,7 +18,7 @@ public sealed class TaskItemRepository(NpgsqlDataSource dataSource) : ITaskItemR
         const string query = """
             SELECT "Id", "Title", "Description", "IsCompleted", "CompletedAt", "CreatedAt", "UpdatedAt"
             FROM "TaskItems"
-            WHERE CAST(@IsCompleted AS boolean) IS NULL OR "IsCompleted" = @IsCompleted
+            WHERE "DeletedAt" IS NULL AND (CAST(@IsCompleted AS boolean) IS NULL OR "IsCompleted" = @IsCompleted)
             ORDER BY "CreatedAt" DESC, "Id" DESC
             """;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -38,13 +38,24 @@ public sealed class TaskItemRepository(NpgsqlDataSource dataSource) : ITaskItemR
                 "UpdatedAt" = CASE
                     WHEN ("Title", "Description", "IsCompleted") IS DISTINCT FROM (@Title, @Description, @IsCompleted)
                     THEN GREATEST("UpdatedAt", statement_timestamp()) ELSE "UpdatedAt" END
-            WHERE "Id" = @Id
+            WHERE "Id" = @Id AND "DeletedAt" IS NULL
             RETURNING "Id", "Title", "Description", "IsCompleted", "CompletedAt", "CreatedAt", "UpdatedAt"
             """;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         var command = new CommandDefinition(query, new { Id = id, Title = title, Description = description, IsCompleted = isCompleted },
             cancellationToken: cancellationToken);
         return await connection.QuerySingleOrDefaultAsync<TaskItem>(command);
+    }
+
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        const string query = """
+            UPDATE "TaskItems" SET "DeletedAt" = statement_timestamp()
+            WHERE "Id" = @Id AND "DeletedAt" IS NULL
+            """;
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        var command = new CommandDefinition(query, new { Id = id }, cancellationToken: cancellationToken);
+        return await connection.ExecuteAsync(command) == 1;
     }
 
     public async Task<Guid> AddAsync(TaskItem taskItem, CancellationToken cancellationToken = default, Guid? requestId = null)

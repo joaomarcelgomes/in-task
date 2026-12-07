@@ -88,8 +88,17 @@ public sealed class TasksController(TaskService.TaskServiceClient tasks) : Contr
         task.Status, task.CreatedAt.ToDateTimeOffset(), task.UpdatedAt.ToDateTimeOffset());
 
     [HttpDelete("{id}")]
-    public IActionResult DeleteTask(string id) => NotImplementedByTaskService("DeleteTask");
-
-    private ObjectResult NotImplementedByTaskService(string rpc) =>
-        StatusCode(StatusCodes.Status501NotImplemented, new { message = $"Task Service does not expose {rpc} yet." });
+    public async Task<IActionResult> DeleteTask(string id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await tasks.DeleteTaskAsync(new DeleteTaskRequest { Id = id }, deadline: DateTime.UtcNow.Add(CallTimeout),
+                cancellationToken: cancellationToken);
+            return NoContent();
+        }
+        catch (RpcException exception)
+        {
+            return RpcErrorMapper.ToActionResult(exception);
+        }
+    }
 }

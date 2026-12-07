@@ -22,4 +22,9 @@ SELECT NOT EXISTS (SELECT FROM "InTaskMigrations" WHERE "Version" = 4) AS apply_
 \ir Migrations/004_task_created_at.sql
 INSERT INTO "InTaskMigrations" ("Version") VALUES (4);
 \endif
+SELECT NOT EXISTS (SELECT FROM "InTaskMigrations" WHERE "Version" = 5) AS apply_fifth \gset
+\if :apply_fifth
+\ir Migrations/005_task_deleted_at.sql
+INSERT INTO "InTaskMigrations" ("Version") VALUES (5);
+\endif
 COMMIT;
