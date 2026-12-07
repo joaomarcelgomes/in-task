@@ -13,4 +13,5 @@ build() {
 build api-gateway src/Hosts/InTask.Host.ApiGateway
 build grpc-tasks src/Hosts/InTask.Host.Grpc.Tasks
 build worker src/Hosts/InTask.Host.Worker
+build history src/Hosts/InTask.Host.History
 build migrate src/InTask.Infra/Persistence

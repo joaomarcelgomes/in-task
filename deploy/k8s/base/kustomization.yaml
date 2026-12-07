@@ -4,3 +4,4 @@ resources:
   - api-gateway.yaml
   - grpc-tasks.yaml
   - worker.yaml
+  - history.yaml

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the disposable backend deployed by kind-smoke.sh."""
 
-import base64
 from contextlib import contextmanager
 import json
 import os
@@ -64,8 +63,8 @@ def expect(base, method, path, status, body=None, headers=None):
     return payload
 
 
-def sql(query):
-    return kube("exec", "-i", "postgres-0", "--", "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "intask", input_text=query)
+def sql(query, database="intask"):
+    return kube("exec", "-i", "postgres-0", "--", "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "intask", "-d", database, input_text=query)
 
 
 def create(gateway):
@@ -81,21 +80,15 @@ def create(gateway):
     return task_id, event_id
 
 
-def consume(task_id, event_id):
-    password = json.loads(kube("get", "secret", "intask-local-rabbitmq", "-o", "json"))["data"]["RABBITMQ_DEFAULT_PASS"]
-    auth = base64.b64encode(b"intask:" + base64.b64decode(password)).decode()
-    with forward("pod/rabbitmq-0", 15672) as management:
-        def delivered():
-            status, body = http(management, "POST", "/api/queues/%2F/intask.task-created.v2/get",
-                                {"count": 20, "ackmode": "ack_requeue_false", "encoding": "auto", "truncate": 10000},
-                                {"Authorization": f"Basic {auth}"})
-            if status == 404:
-                return False
-            if status != 200:
-                raise RuntimeError(f"RabbitMQ queue read returned {status}")
-            return any(m["properties"]["message_id"] == str(event_id) and json.loads(m["payload"])["id"] == str(task_id)
-                       for m in json.loads(body))
-        wait_for("matching TaskCreated.v2 in RabbitMQ", delivered)
+def wait_for_history(task_id, event_id):
+    payload = sql(f"""SELECT "Payload" FROM "OutboxMessages" WHERE "Id"='{event_id}'""")
+    assert json.loads(payload)["id"] == str(task_id)
+
+    def recorded():
+        archived = sql(f"SELECT payload FROM task_created_history WHERE event_id='{event_id}'", "intask_history")
+        return bool(archived) and json.loads(archived) == json.loads(payload)
+
+    wait_for("matching TaskCreated.v2 payload in the history database", recorded)
 
 
 def scale_dependency(name, replicas):
@@ -111,15 +104,28 @@ def main():
         raise RuntimeError("The smoke test requires a dedicated kind-smoke namespace.")
     with forward("deployment/api-gateway", 8080) as gateway:
         expect(gateway, "GET", "/health/ready", 200)
-        task_id, event_id = create(gateway)
+        sql("REVOKE INSERT ON task_created_history FROM intask_history", "intask_history")
+        try:
+            task_id, event_id = create(gateway)
+            wait_for("history consumer to encounter the denied write",
+                     lambda: "42501" in kube("logs", "deployment/history"))
+        finally:
+            sql("GRANT INSERT ON task_created_history TO intask_history", "intask_history")
         path = f"/api/tasks/{task_id}"
         updated = json.loads(expect(gateway, "PUT", path, 200, {"title": "Edited", "description": "Checked", "status": "completed"}))
         assert updated["id"] == str(task_id) and updated["status"] == "completed"
         expect(gateway, "DELETE", path, 204)
         expect(gateway, "DELETE", path, 404)
         assert all(t["id"] != str(task_id) for t in json.loads(expect(gateway, "GET", "/api/tasks", 200))["items"])
-        consume(task_id, event_id)
-        print("CRUD and initial event delivery passed", flush=True)
+        wait_for_history(task_id, event_id)
+        first_record = f"SELECT recorded_at FROM task_created_history WHERE event_id='{event_id}'"
+        recorded_at = sql(first_record, "intask_history")
+        published = f"""SELECT "PublishedAt" IS NOT NULL FROM "OutboxMessages" WHERE "Id"='{event_id}'"""
+        wait_for("original event publication", lambda: sql(published) == "t")
+        # Replay the same outbox event before the next task to exercise consumer deduplication.
+        sql(f"""UPDATE "OutboxMessages" SET "PublishedAt"=NULL, "NextAttemptAt"=now() WHERE "Id"='{event_id}'""")
+        wait_for("duplicate event publication", lambda: sql(published) == "t")
+        print("CRUD and history recovery after a denied write passed", flush=True)
 
         scale_dependency("rabbitmq", 0)
         try:
@@ -129,8 +135,9 @@ def main():
             kube("rollout", "status", "deployment/worker", "--timeout=4m")
         finally:
             scale_dependency("rabbitmq", 1)
-        consume(task_id, event_id)
-        print("Broker outage and worker rollout recovered with the original event ID", flush=True)
+        wait_for_history(task_id, event_id)
+        assert sql(first_record, "intask_history") == recorded_at
+        print("Broker recovery, historical payloads and duplicate event handling passed", flush=True)
 
         scale_dependency("postgres", 0)
         try:

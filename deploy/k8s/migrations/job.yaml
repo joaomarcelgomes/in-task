@@ -15,6 +15,25 @@ spec:
         runAsUser: 70 # postgres in postgres:18-alpine
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        - name: history-schema
+          image: intask/migrate
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          command: ["psql"]
+          args: ["-X", "-w", "-v", "ON_ERROR_STOP=1", "-v", "history_role=$(HISTORY_DB_ROLE)", "-f", "/schema/history.sql"]
+          envFrom:
+            - secretRef:
+                name: intask-history-migration-db
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
       containers:
         - name: migrate
           image: intask/migrate
