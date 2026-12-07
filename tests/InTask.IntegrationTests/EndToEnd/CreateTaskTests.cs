@@ -33,10 +33,13 @@ public class CreateTaskTests(TaskSystemFixture system) : IClassFixture<TaskSyste
         var message = await system.ReadTaskCreatedMessageAsync(token);
         Assert.NotNull(message);
         Assert.Equal(saved.EventId.ToString(), message.BasicProperties.MessageId);
-        Assert.Equal("TaskCreated.v1", message.BasicProperties.Type);
+        Assert.Equal("TaskCreated.v2", message.BasicProperties.Type);
         using var payload = JsonDocument.Parse(message.Body);
-        Assert.Equal(saved.TaskId, payload.RootElement.GetProperty("taskId").GetGuid());
+        Assert.Equal(saved.TaskId, payload.RootElement.GetProperty("id").GetGuid());
         Assert.Equal(request.Title, payload.RootElement.GetProperty("title").GetString());
         Assert.Equal(request.Description, payload.RootElement.GetProperty("description").GetString());
+        Assert.Equal("pending", payload.RootElement.GetProperty("status").GetString());
+        Assert.Equal(payload.RootElement.GetProperty("createdAt").GetDateTimeOffset(),
+            payload.RootElement.GetProperty("updatedAt").GetDateTimeOffset());
     }
 }

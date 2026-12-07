@@ -55,14 +55,17 @@ public class TaskItemRepositoryTests
         var message = await connection.QuerySingleAsync<(Guid Id, string Type, string Payload, int Attempts, bool Pending)>(
             new CommandDefinition(eventQuery, new { task.Id }, cancellationToken: cancellationToken));
         Assert.NotEqual(task.Id, message.Id);
-        Assert.Equal("TaskCreated.v1", message.Type);
+        Assert.Equal("TaskCreated.v2", message.Type);
         Assert.Equal(0, message.Attempts);
         Assert.True(message.Pending);
         using var payload = JsonDocument.Parse(message.Payload);
-        Assert.Equal(task.Id, payload.RootElement.GetProperty("taskId").GetGuid());
+        Assert.Equal(task.Id, payload.RootElement.GetProperty("id").GetGuid());
         Assert.Equal(task.Title, payload.RootElement.GetProperty("title").GetString());
         Assert.Equal(task.Description, payload.RootElement.GetProperty("description").GetString());
+        Assert.Equal("pending", payload.RootElement.GetProperty("status").GetString());
         Assert.Equal(task.UpdatedAt, payload.RootElement.GetProperty("createdAt").GetDateTimeOffset());
+        Assert.Equal(task.UpdatedAt, payload.RootElement.GetProperty("updatedAt").GetDateTimeOffset());
+        Assert.False(payload.RootElement.TryGetProperty("taskId", out _));
     }
 
     [Fact]

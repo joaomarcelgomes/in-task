@@ -1,4 +1,5 @@
 using System.Text;
+using InTask.Infra.Contracts.Events;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Exceptions;
 
@@ -6,13 +7,22 @@ namespace InTask.Infra.Messaging;
 
 public sealed class TaskCreatedPublisher(ConnectionFactory factory) : IAsyncDisposable
 {
-    private const string QueueName = "intask.task-created.v1";
+    private static readonly IReadOnlyDictionary<string, string> QueueByEventType = new Dictionary<string, string>
+    {
+        [TaskCreatedV1.EventType] = "intask.task-created.v1",
+        [TaskCreatedV2.EventType] = "intask.task-created.v2"
+    };
     private readonly SemaphoreSlim _publishLock = new(1, 1);
     private IConnection? _connection;
     private IChannel? _channel;
 
     internal async Task PublishAsync(Guid messageId, string eventType, string payload, CancellationToken cancellationToken)
     {
+        if (!QueueByEventType.TryGetValue(eventType, out var queueName))
+        {
+            throw new NotSupportedException($"Event type '{eventType}' has no queue.");
+        }
+
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(10));
         var token = deadline.Token;
@@ -27,7 +37,7 @@ public sealed class TaskCreatedPublisher(ConnectionFactory factory) : IAsyncDisp
                 Type = eventType,
                 MessageId = messageId.ToString()
             };
-            await channel.BasicPublishAsync(string.Empty, QueueName, mandatory: true, properties,
+            await channel.BasicPublishAsync(string.Empty, queueName, mandatory: true, properties,
                 Encoding.UTF8.GetBytes(payload), token);
         }
         catch (PublishException exception) when (exception.IsReturn && _channel is not null)
@@ -70,7 +80,10 @@ public sealed class TaskCreatedPublisher(ConnectionFactory factory) : IAsyncDisp
         var channel = await _connection.CreateChannelAsync(options, cancellationToken);
         try
         {
-            await channel.QueueDeclareAsync(QueueName, durable: true, exclusive: false, autoDelete: false, cancellationToken: cancellationToken);
+            foreach (var queueName in QueueByEventType.Values)
+            {
+                await channel.QueueDeclareAsync(queueName, durable: true, exclusive: false, autoDelete: false, cancellationToken: cancellationToken);
+            }
             _channel = channel;
             return channel;
         }

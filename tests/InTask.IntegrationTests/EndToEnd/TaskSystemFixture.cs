@@ -65,7 +65,7 @@ public sealed class TaskSystemFixture : IAsyncLifetime
             FROM "CreateTaskRequests" r
             JOIN "TaskItems" t ON t."Id" = r."TaskId"
             JOIN "OutboxMessages" e ON e."TaskId" = t."Id"
-            WHERE r."RequestId" = @RequestId AND e."EventType" = 'TaskCreated.v1' AND e."PublishedAt" IS NOT NULL
+            WHERE r."RequestId" = @RequestId AND e."EventType" = 'TaskCreated.v2' AND e."PublishedAt" IS NOT NULL
             """;
         await using var sql = await _database.OpenConnectionAsync(token);
         var command = new CommandDefinition(query, new { RequestId = requestId }, cancellationToken: token);
@@ -79,12 +79,12 @@ public sealed class TaskSystemFixture : IAsyncLifetime
             }
             await Task.Delay(TimeSpan.FromMilliseconds(500), token);
         }
-        throw new TimeoutException($"Hangfire did not confirm TaskCreated.v1 for request {requestId} within two minutes.");
+        throw new TimeoutException($"Hangfire did not confirm TaskCreated.v2 for request {requestId} within two minutes.");
     }
 
     internal async Task<BasicGetResult?> ReadTaskCreatedMessageAsync(CancellationToken token)
     {
-        return await _queue.BasicGetAsync("intask.task-created.v1", autoAck: true, token);
+        return await _queue.BasicGetAsync("intask.task-created.v2", autoAck: true, token);
     }
 
     public ValueTask DisposeAsync() => _resources.DisposeAsync();

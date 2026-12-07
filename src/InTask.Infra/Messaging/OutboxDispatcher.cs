@@ -65,6 +65,7 @@ public sealed class OutboxDispatcher(
     {
         OperationInterruptedException { ShutdownReason: { ReplyCode: 406 } reason } =>
             reason.ReplyText.Contains("message size", StringComparison.OrdinalIgnoreCase),
+        NotSupportedException => true,
         PublishException { IsReturn: false } => nackCount >= 8,
         _ => false
     };

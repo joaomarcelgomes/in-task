@@ -1,6 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "TaskCreated.v1",
+  "description": "Deprecated: new events use TaskCreated.v2. Kept because outbox rows written before v2 are still delivered to the intask.task-created.v1 queue.",
+  "deprecated": true,
   "type": "object",
   "required": ["taskId", "title", "description", "createdAt"],
   "properties": {

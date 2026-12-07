@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TaskCreated.v2",
+  "description": "Published to the intask.task-created.v2 queue. The payload has the same shape as the Task resource of the REST contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "description", "status", "createdAt", "updatedAt"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "title": { "type": "string" },
+    "description": { "type": "string" },
+    "status": { "type": "string", "enum": ["pending", "completed"] },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" }
+  },
+  "examples": [{
+    "id": "01945257-3800-7000-8000-000000000001",
+    "title": "Revisar PR",
+    "description": "Revisar as mudanças",
+    "status": "pending",
+    "createdAt": "2026-12-04T14:00:00Z",
+    "updatedAt": "2026-12-04T14:00:00Z"
+  }]
+}
