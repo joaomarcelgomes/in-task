@@ -19,6 +19,23 @@ grpcurl -plaintext -import-path src/Hosts/InTask.Host.Grpc.Tasks/Protos -proto t
   "127.0.0.1:${GRPC_TASKS_PORT:-8080}" intask.v1.TaskService/CreateTask
 ```
 
+The API gateway serves REST at `http://127.0.0.1:5080/api` and calls the Task Service over gRPC using the same `tasks.proto`. Set `GATEWAY_PORT` to use another port and `FRONTEND_ORIGIN` to allow a different browser origin than `http://localhost:5173`.
+
+| Method | Route | Body | Response |
+| --- | --- | --- | --- |
+| `POST` | `/api/tasks` | `{ "title", "description" }` | `202`, or `400` when validation fails |
+| `GET` | `/api/tasks?status=pending\|completed` | — | `501` until the Task Service exposes `ListTasks` |
+| `PUT` | `/api/tasks/{id}` | `{ "title", "description", "status" }` | `501` until the Task Service exposes `UpdateTask` |
+| `DELETE` | `/api/tasks/{id}` | — | `501` until the Task Service exposes `DeleteTask` |
+
+An optional `Idempotency-Key` header with a UUID is forwarded as `request_id`, so a retried `POST` does not create a second task.
+
+```sh
+curl -i -X POST http://127.0.0.1:5080/api/tasks \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Review","description":"Review the changes"}'
+```
+
 Use `docker compose down` to stop the stack and keep local data.
 
 ## Build and test
