@@ -113,6 +113,18 @@ services:
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-5080}:8080"
 
+  web:
+    profiles: ["full"]
+    build:
+      context: ../in-task-web
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ""
+    depends_on:
+      - api-gateway
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:80"
+
 volumes:
   history-data:
   postgres-data:
