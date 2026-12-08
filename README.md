@@ -11,6 +11,17 @@ docker compose up --build -d
 docker compose logs -f grpc-tasks worker history
 ```
 
+To also serve the React frontend from Docker (nginx on `http://localhost:5173`, proxying `/api` to the gateway), check out `in-task-web` as a sibling directory and start the `full` profile:
+
+```sh
+# expected layout:
+#   trabalho-sd/in-task
+#   trabalho-sd/in-task-web
+docker compose --profile full up --build -d
+```
+
+Set `WEB_PORT` to publish the UI on another port.
+
 To inspect the most recently recorded events in the local history database, run:
 
 ```sh
