@@ -1,3 +1,5 @@
+using InTask.Observability;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -60,14 +62,28 @@ public sealed class TaskItemRepository(NpgsqlDataSource dataSource) : ITaskItemR
 
     public async Task<Guid> AddAsync(TaskItem taskItem, CancellationToken cancellationToken = default, Guid? requestId = null)
     {
+        using var span = Telemetry.Activities.StartActivity("task.create and enqueue");
+        try
+        {
+            return await PersistCreationAsync(taskItem, requestId, cancellationToken);
+        }
+        catch (Exception error)
+        {
+            span?.SetStatus(ActivityStatusCode.Error, error.GetType().Name);
+            throw;
+        }
+    }
+
+    private async Task<Guid> PersistCreationAsync(TaskItem taskItem, Guid? requestId, CancellationToken cancellationToken)
+    {
         const string insertTask = """
             INSERT INTO "TaskItems" ("Id", "Title", "Description", "IsCompleted", "CompletedAt", "CreatedAt", "UpdatedAt")
             VALUES (@Id, @Title, @Description, @IsCompleted, @CompletedAt, @CreatedAt, @UpdatedAt)
             """;
 
         const string insertEvent = """
-            INSERT INTO "OutboxMessages" ("Id", "TaskId", "EventType", "Payload", "OccurredAt", "NextAttemptAt")
-            VALUES (@EventId, @Id, @EventType, CAST(@Payload AS jsonb), @OccurredAt, @OccurredAt)
+            INSERT INTO "OutboxMessages" ("Id", "TaskId", "EventType", "Payload", "OccurredAt", "NextAttemptAt", "TraceParent", "TraceState")
+            VALUES (@EventId, @Id, @EventType, CAST(@Payload AS jsonb), @OccurredAt, @OccurredAt, @TraceParent, @TraceState)
             """;
 
         var created = new TaskCreatedV2(taskItem.Id, taskItem.Title, taskItem.Description ?? string.Empty,
@@ -78,6 +94,8 @@ public sealed class TaskItemRepository(NpgsqlDataSource dataSource) : ITaskItemR
             taskItem.Id,
             TaskCreatedV2.EventType,
             Payload = JsonSerializer.Serialize(created, JsonSerializerOptions.Web),
+            TraceParent = Activity.Current?.Id,
+            TraceState = Activity.Current?.TraceStateString,
             OccurredAt = created.CreatedAt
         };
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);

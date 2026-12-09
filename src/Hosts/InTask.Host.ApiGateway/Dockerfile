@@ -1,8 +1,10 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /source
+COPY src/InTask.Observability/*.csproj src/InTask.Observability/
 COPY src/Hosts/InTask.Host.ApiGateway/*.csproj src/Hosts/InTask.Host.ApiGateway/
 RUN dotnet restore src/Hosts/InTask.Host.ApiGateway/InTask.Host.ApiGateway.csproj
 
+COPY src/InTask.Observability/ src/InTask.Observability/
 COPY src/Hosts/InTask.Host.Grpc.Tasks/Protos/ src/Hosts/InTask.Host.Grpc.Tasks/Protos/
 COPY src/Hosts/InTask.Host.ApiGateway/ src/Hosts/InTask.Host.ApiGateway/
 RUN dotnet publish src/Hosts/InTask.Host.ApiGateway -c Release --no-restore -p:UseAppHost=false -o /publish

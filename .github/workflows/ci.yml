@@ -25,7 +25,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: docker compose config --quiet
-      - run: docker compose build
+      - name: Verify dashboards and end-to-end telemetry
+        env:
+          COMPOSE_FILE: compose.yaml:compose.observability.yaml
+          GRAFANA_ADMIN_PASSWORD: intask-ci
+        run: |
+          docker compose up -d --build
+          curl --fail --silent --show-error --retry 45 --retry-all-errors --retry-delay 2 http://localhost:5080/health/ready
+          curl --fail --silent --show-error --retry 45 --retry-all-errors --retry-delay 2 -u "admin:$GRAFANA_ADMIN_PASSWORD" http://localhost:3000/api/dashboards/uid/intask-services >/dev/null
+          python3 scripts/observability/check.py
 
   kubernetes:
     runs-on: ubuntu-24.04

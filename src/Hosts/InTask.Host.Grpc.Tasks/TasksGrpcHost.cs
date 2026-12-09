@@ -1,3 +1,4 @@
+using InTask.Observability;
 using InTask.Application.UseCases;
 using InTask.Domain.Repositories;
 using InTask.Host.Grpc.Tasks.Interceptors;
@@ -13,6 +14,7 @@ public static class TasksGrpcHost
     public static WebApplication Build(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddInTaskTelemetry("intask-grpc-tasks");
         var connectionString = builder.Configuration.GetConnectionString("InTask")
             ?? throw new InvalidOperationException("Connection string 'InTask' is required.");
 

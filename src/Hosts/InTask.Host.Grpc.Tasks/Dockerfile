@@ -1,11 +1,13 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /source
+COPY src/InTask.Observability/*.csproj src/InTask.Observability/
 COPY src/InTask.Domain/*.csproj src/InTask.Domain/
 COPY src/InTask.Application/*.csproj src/InTask.Application/
 COPY src/InTask.Infra/*.csproj src/InTask.Infra/
 COPY src/Hosts/InTask.Host.Grpc.Tasks/*.csproj src/Hosts/InTask.Host.Grpc.Tasks/
 RUN dotnet restore src/Hosts/InTask.Host.Grpc.Tasks/InTask.Host.Grpc.Tasks.csproj
 
+COPY src/InTask.Observability/ src/InTask.Observability/
 COPY src/InTask.Domain/ src/InTask.Domain/
 COPY src/InTask.Application/ src/InTask.Application/
 COPY src/InTask.Infra/ src/InTask.Infra/

@@ -20,7 +20,7 @@ internal sealed class OutboxRepository(NpgsqlDataSource dataSource)
                 "NextAttemptAt" = clock_timestamp() + interval '1 minute'
             FROM pending
             WHERE message."Id" = pending."Id"
-            RETURNING message."Id", message."EventType", message."Payload"::text AS "Payload", message."Attempts", message."NackCount", message."OccurredAt"
+            RETURNING message."Id", message."EventType", message."Payload"::text AS "Payload", message."Attempts", message."NackCount", message."OccurredAt", message."TraceParent", message."TraceState"
             """;
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return await connection.QuerySingleOrDefaultAsync<ClaimedOutboxMessage>(

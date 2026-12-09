@@ -27,4 +27,9 @@ SELECT NOT EXISTS (SELECT FROM "InTaskMigrations" WHERE "Version" = 5) AS apply_
 \ir Migrations/005_task_deleted_at.sql
 INSERT INTO "InTaskMigrations" ("Version") VALUES (5);
 \endif
+SELECT NOT EXISTS (SELECT FROM "InTaskMigrations" WHERE "Version" = 6) AS apply_sixth \gset
+\if :apply_sixth
+\ir Migrations/006_outbox_trace.sql
+INSERT INTO "InTaskMigrations" ("Version") VALUES (6);
+\endif
 COMMIT;

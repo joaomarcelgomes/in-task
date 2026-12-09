@@ -1,3 +1,5 @@
+using InTask.Observability;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Hangfire;
 using Hangfire.PostgreSql;
 using InTask.Host.Worker.Jobs;
@@ -15,8 +17,12 @@ public static class OutboxWorkerHost
     public static IHost Build(string[] args)
     {
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(args);
+        builder.AddInTaskTelemetry("intask-worker");
         var postgres = builder.Configuration.GetConnectionString("InTask")
             ?? throw new InvalidOperationException("Connection string 'InTask' is required.");
+        builder.Services.AddHealthChecks().AddAsyncCheck("worker-heartbeat", async token =>
+            await WorkerReadiness.CheckAsync(postgres, Environment.MachineName, token)
+                ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy());
         var rabbit = builder.Configuration.GetConnectionString("RabbitMQ")
             ?? throw new InvalidOperationException("Connection string 'RabbitMQ' is required.");
         var parallelism = builder.Configuration.GetValue("Outbox:Parallelism", 2);

@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../InTask.Observability/InTask.Observability.csproj" />
     <PackageReference Include="Grpc.AspNetCore.HealthChecks" Version="2.64.0" />
     <PackageReference Include="Grpc.AspNetCore" Version="2.64.0" />
     <ProjectReference Include="../../InTask.Application/InTask.Application.csproj" />

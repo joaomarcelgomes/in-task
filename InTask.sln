@@ -27,6 +27,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "InTask.Host.ApiGateway", "s
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "InTask.Host.History", "src\Hosts\InTask.Host.History\InTask.Host.History.csproj", "{B4789218-771D-4422-8048-D9B85A82198C}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "InTask.Observability", "src\InTask.Observability\InTask.Observability.csproj", "{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -145,6 +147,18 @@ Global
 		{B4789218-771D-4422-8048-D9B85A82198C}.Release|x64.Build.0 = Release|Any CPU
 		{B4789218-771D-4422-8048-D9B85A82198C}.Release|x86.ActiveCfg = Release|Any CPU
 		{B4789218-771D-4422-8048-D9B85A82198C}.Release|x86.Build.0 = Release|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Debug|x64.Build.0 = Debug|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Debug|x86.Build.0 = Debug|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Release|x64.ActiveCfg = Release|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Release|x64.Build.0 = Release|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Release|x86.ActiveCfg = Release|Any CPU
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -160,5 +174,6 @@ Global
 		{645F2A71-5A42-4918-A4EF-5BFB91727F39} = {C79C3622-AC92-5B3C-4F71-0BD0E7B3816F}
 		{5C416B80-DE4F-4B3D-8A8E-00C60E0028A1} = {C79C3622-AC92-5B3C-4F71-0BD0E7B3816F}
 		{B4789218-771D-4422-8048-D9B85A82198C} = {C79C3622-AC92-5B3C-4F71-0BD0E7B3816F}
+		{B0BDC0F1-A5AB-4C05-99E3-BD8C2A6F8CFE} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

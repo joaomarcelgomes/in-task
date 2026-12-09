@@ -1,3 +1,4 @@
+using InTask.Observability;
 using Grpc.Health.V1;
 using InTask.Host.Grpc.Tasks.Contracts;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -11,6 +12,7 @@ public static class ApiGatewayHost
     public static WebApplication Build(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        builder.AddInTaskTelemetry("intask-api-gateway");
         var taskServiceUrl = builder.Configuration["GrpcServices:TaskServiceUrl"]
             ?? throw new InvalidOperationException("Setting 'GrpcServices:TaskServiceUrl' is required.");
         var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
